@@ -40,3 +40,4 @@ jobs:
           uv run atv render examples/support-agent.jsonl -o report.html
           uv run atv render examples/otel-export.json -o otel-report.html
           uv run atv stats examples/otel-export.json
+          uv run atv bloat examples/support-agent.jsonl

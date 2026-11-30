@@ -41,6 +41,26 @@ verify_customer     tool      1         0    310 ms    310 ms    310 ms         
 
 Percentiles are nearest-rank, so every value shown is a latency that actually happened.
 
+Find which tool is spending your context window on repetition:
+
+```bash
+$ atv bloat examples/support-agent.jsonl
+tool             calls  returned  largest  packs to  repetition  share
+search_products      1    2.3 KB   2.3 KB       18%      1.9 KB    49%
+search_policies      1    2.3 KB   2.3 KB       21%      1.8 KB    48%
+verify_customer      1      96 B     96 B       89%        11 B     2%
+handoff              1      63 B     63 B       98%         1 B     1%
+```
+
+`bloat` needs a `result` on your tool steps (what the tool handed back). It packs each result on
+its own with deflate and reports how far it shrank. **Packing is a measure of repetition, not a
+promise that trimming is safe.** A catalogue that packs to 18 percent repeats its keys and
+boilerplate on every record, and an agent will not miss them. A source file that packs to 30
+percent is still 30 percent unique lines, and the one the agent needed may be among them.
+
+So read it as a shortlist, not a verdict: the tools at the top are the ones worth trimming or
+summarising first, and the ones at the bottom are dense enough that there is nothing to win.
+
 `--price MODEL=IN,OUT` takes USD per million input and output tokens and can be repeated per
 model. Prices are never built in, because they change; without them the report shows tokens only.
 If a trace uses a model you did not price, its cost shows as `-` rather than a wrong total.
@@ -66,6 +86,7 @@ One JSON object per line:
 | `input_tokens`, `output_tokens` | no | Provider-reported usage (default 0) |
 | `error` | no | Set when the step failed |
 | `detail` | no | Any object: tool input, stop reason |
+| `result` | no | What the step returned; text is kept as is, JSON is stored compactly |
 
 A malformed line stops the run with `file:line: reason`. A viewer that skipped bad lines would
 hide the failures it exists to show.

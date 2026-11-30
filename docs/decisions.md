@@ -14,6 +14,7 @@ A trace is the list of steps one agent run took. Each line is one step:
 | `input_tokens`, `output_tokens` | integer >= 0 | no | Provider-reported usage, default 0 |
 | `error` | string | no | Set when the step failed |
 | `detail` | object | no | Anything else (tool input, stop reason); shown as JSON |
+| `result` | string or JSON | no | What the step returned; measured by `atv bloat` |
 
 JSONL streams, appends, and greps well, and every agent framework can write it. Shopwright's
 `traces` table has these columns already, so its export is one SQL query (see README); that query
@@ -36,7 +37,27 @@ Prices change and differ by model, so the tool never hardcodes them. Pass
 `--price MODEL=IN,OUT` (USD per million tokens) to add cost columns; without it, the report shows
 tokens only.
 
-## 5. No dependencies
+## 5. Repetition is measured, not guessed
+
+`atv bloat` packs each tool result with deflate and reports the ratio. Compressibility is the
+one property of a payload that can be measured exactly and cheaply, with no model, no token
+estimate, and no threshold anyone has to agree on.
+
+Two choices inside it:
+
+- **Each result is packed on its own.** A trimmer sees one tool result at a time, so that is
+  what the number has to describe. Packing a tool's results together would also count the
+  repetition *between* calls, which only a cache can recover, and would flatter every tool
+  that is called more than once.
+- **Raw deflate, no container.** The zlib and gzip headers are a fixed cost that would show up
+  as false repetition on small results. Without them a unique payload packs to roughly its own
+  size, so `repetition` falls to zero instead of going negative.
+
+The ratio does not say that trimming is safe. Test logs and a source file can pack to the same
+ratio while only one of them survives being cut, because compression counts repeated bytes and
+an agent needs particular ones. The command ranks candidates; an eval decides.
+
+## 6. No dependencies
 
 The standard library covers JSON, HTML escaping, and argument parsing. Nothing to audit or
 upgrade.
