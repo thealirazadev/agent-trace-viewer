@@ -5,7 +5,7 @@ from collections.abc import Sequence
 from decimal import Decimal
 from html import escape
 
-from agent_trace_viewer.traces import StepStats, Summary
+from agent_trace_viewer.traces import StepStats, Summary, ToolBloat
 
 
 def _cost(value: Decimal | None) -> str:
@@ -42,6 +42,28 @@ def stats_table(stats: list[StepStats]) -> str:
             f"{s.output_tokens:,}",
         )
         for s in stats
+    ]
+    return _columns(header, rows)
+
+
+def _kb(value: int) -> str:
+    return f"{value / 1024:,.1f} KB" if value >= 1024 else f"{value} B"
+
+
+def bloat_table(bloat: list[ToolBloat]) -> str:
+    total = sum(b.total_bytes for b in bloat)
+    header = ("tool", "calls", "returned", "largest", "packs to", "repetition", "share")
+    rows = [
+        (
+            b.name,
+            str(b.calls),
+            _kb(b.total_bytes),
+            _kb(b.largest_bytes),
+            f"{100 * b.ratio:.0f}%",
+            _kb(b.recoverable_bytes),
+            f"{100 * b.total_bytes / total:.0f}%" if total else "-",
+        )
+        for b in bloat
     ]
     return _columns(header, rows)
 

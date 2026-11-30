@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0 - 2026-11-30
+
+- `atv bloat`: how much of each tool's returned text is repetition, ranked by the bytes a
+  trimmer could recover. Packs each result on its own with raw deflate, so the number describes
+  what a trimmer sees rather than what a cache would.
+- Steps take an optional `result` field: what the step handed back. Text is kept byte for byte,
+  JSON is stored compactly with sorted keys.
+
 ## 0.2.0 - 2026-11-09
 
 - Reads OpenTelemetry OTLP/JSON exports that follow the GenAI semantic conventions (model calls

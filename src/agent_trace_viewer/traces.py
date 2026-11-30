@@ -2,6 +2,7 @@
 
 import json
 import math
+import zlib
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -27,6 +28,8 @@ class Step:
     output_tokens: int = 0
     error: str | None = None
     detail: dict[str, Any] = field(default_factory=dict)
+    result: str | None = None
+    """What the step returned, as text. Non-string JSON is stored compactly, keys sorted."""
 
 
 @dataclass(frozen=True)
@@ -64,6 +67,14 @@ def _str(raw: Mapping[str, Any], key: str) -> str:
     return value
 
 
+def _result(raw: Mapping[str, Any]) -> str | None:
+    """``result`` as text. Already-text results are left byte for byte as the agent saw them."""
+    value = raw.get("result")
+    if value is None or isinstance(value, str):
+        return value
+    return json.dumps(value, sort_keys=True, separators=(",", ":"))
+
+
 def parse_step(raw: Any) -> Step:
     if not isinstance(raw, dict):
         raise TraceError("each line must be a JSON object")
@@ -89,6 +100,7 @@ def parse_step(raw: Any) -> Step:
         output_tokens=_int(raw, "output_tokens", 0),
         error=error or None,
         detail=detail,
+        result=_result(raw),
     )
 
 
@@ -176,6 +188,56 @@ def step_stats(steps: Iterable[Step]) -> list[StepStats]:
             )
         )
     return sorted(stats, key=lambda s: (-s.p95_ms, s.kind, s.name))
+
+
+@dataclass(frozen=True)
+class ToolBloat:
+    """How much of one tool's returned text is repetition."""
+
+    name: str
+    calls: int
+    total_bytes: int
+    largest_bytes: int
+    packed_bytes: int
+
+    @property
+    def recoverable_bytes(self) -> int:
+        """Bytes that are repetition. Never negative: a dense result recovers nothing."""
+        return max(self.total_bytes - self.packed_bytes, 0)
+
+    @property
+    def ratio(self) -> float:
+        """Packed size as a fraction of real size. Low means the text repeats itself."""
+        return self.packed_bytes / self.total_bytes if self.total_bytes else 1.0
+
+
+def _packed_size(payload: bytes) -> int:
+    """Raw deflate, so the measurement is repetition rather than container overhead."""
+    deflate = zlib.compressobj(6, zlib.DEFLATED, -zlib.MAX_WBITS)
+    return len(deflate.compress(payload) + deflate.flush())
+
+
+def tool_bloat(steps: Iterable[Step]) -> list[ToolBloat]:
+    """Per tool name, most recoverable bytes first. Steps without a ``result`` are skipped.
+
+    Each result is packed on its own, because a trimmer sees one result at a time; packing them
+    together would also count repetition *between* calls, which only a cache can recover.
+    """
+    payloads: dict[str, list[bytes]] = {}
+    for step in steps:
+        if step.kind == "tool" and step.result is not None:
+            payloads.setdefault(step.name, []).append(step.result.encode("utf-8"))
+    bloat = [
+        ToolBloat(
+            name,
+            len(group),
+            sum(len(p) for p in group),
+            max(len(p) for p in group),
+            sum(_packed_size(p) for p in group),
+        )
+        for name, group in payloads.items()
+    ]
+    return sorted(bloat, key=lambda b: (-b.recoverable_bytes, b.name))
 
 
 def trace_cost(steps: Iterable[Step], prices: Mapping[str, Price]) -> Decimal | None:

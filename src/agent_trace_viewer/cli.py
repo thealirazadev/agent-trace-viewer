@@ -1,4 +1,5 @@
-"""``atv summary FILE`` prints a table per trace, ``atv stats FILE`` per step name, and
+"""``atv summary FILE`` prints a table per trace, ``atv stats FILE`` per step name,
+``atv bloat FILE`` shows how much of each tool's output is repetition, and
 ``atv render FILE -o report.html`` writes a report."""
 
 import argparse
@@ -6,8 +7,15 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from agent_trace_viewer.render import html, stats_table, table
-from agent_trace_viewer.traces import TraceError, parse_price, read_steps, step_stats, summarise
+from agent_trace_viewer.render import bloat_table, html, stats_table, table
+from agent_trace_viewer.traces import (
+    TraceError,
+    parse_price,
+    read_steps,
+    step_stats,
+    summarise,
+    tool_bloat,
+)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -24,6 +32,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     summary.add_argument("file", type=Path)
     stats = sub.add_parser("stats", help="latency percentiles and errors per model and tool")
     stats.add_argument("file", type=Path)
+    bloat = sub.add_parser("bloat", help="how much of each tool's returned text is repetition")
+    bloat.add_argument("file", type=Path)
     render = sub.add_parser("render", help="write a self-contained HTML report")
     render.add_argument("file", type=Path)
     render.add_argument("-o", "--output", type=Path, required=True)
@@ -43,8 +53,20 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "summary":
         print(table(summaries))
         return 0
+    steps = [s for summary in summaries for s in summary.steps]
     if args.command == "stats":
-        print(stats_table(step_stats(s for summary in summaries for s in summary.steps)))
+        print(stats_table(step_stats(steps)))
+        return 0
+    if args.command == "bloat":
+        bloated = tool_bloat(steps)
+        if not bloated:
+            print(
+                f"atv: no tool step in {args.file} has a 'result'. Record what each tool "
+                "returned in that field to measure it.",
+                file=sys.stderr,
+            )
+            return 1
+        print(bloat_table(bloated))
         return 0
     try:
         args.output.write_text(html(summaries, args.title or args.file.name), encoding="utf-8")
