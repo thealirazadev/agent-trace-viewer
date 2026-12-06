@@ -1,6 +1,7 @@
 import json
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -8,12 +9,12 @@ from agent_trace_viewer.cli import main
 from agent_trace_viewer.traces import Price, RunTotals, Step, compare_steps, summarise
 
 
-def write(path: Path, *steps: dict) -> Path:
+def write(path: Path, *steps: dict[str, Any]) -> Path:
     path.write_text("".join(json.dumps(s) + "\n" for s in steps))
     return path
 
 
-def model(trace: str, ms: int, tokens: int) -> dict:
+def model(trace: str, ms: int, tokens: int) -> dict[str, Any]:
     return {
         "trace_id": trace,
         "kind": "model",
@@ -24,7 +25,7 @@ def model(trace: str, ms: int, tokens: int) -> dict:
     }
 
 
-def tool(trace: str, name: str, ms: int) -> dict:
+def tool(trace: str, name: str, ms: int) -> dict[str, Any]:
     return {"trace_id": trace, "kind": "tool", "name": name, "latency_ms": ms}
 
 
