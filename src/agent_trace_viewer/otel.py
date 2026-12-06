@@ -108,13 +108,17 @@ def _step(span: Mapping[str, Any]) -> tuple[int, Step] | None:
     if "gen_ai.response.finish_reasons" in attrs:
         detail["finish_reasons"] = attrs["gen_ai.response.finish_reasons"]
     result = attrs.get("gen_ai.tool.call.result") if kind == "tool" else None
+    input_tokens = _tokens(attrs, "gen_ai.usage.input_tokens")
     return start, Step(
         trace_id=trace_id,
         kind=kind,
         name=str(name or "unknown"),
         latency_ms=max(0, round((end - start) / 1_000_000)),
-        input_tokens=_tokens(attrs, "gen_ai.usage.input_tokens"),
+        input_tokens=input_tokens,
         output_tokens=_tokens(attrs, "gen_ai.usage.output_tokens"),
+        cached_input_tokens=min(
+            _tokens(attrs, "gen_ai.usage.cache_read.input_tokens"), input_tokens
+        ),
         error=str(error) if error else None,
         detail={k: v for k, v in detail.items() if v is not None},
         result=result_text(result),

@@ -43,6 +43,20 @@ def test_cost_needs_a_price_for_every_model(tmp_path: Path) -> None:
     assert unpriced.cost_usd is None
 
 
+def test_cached_input_is_priced_at_the_cached_rate(tmp_path: Path) -> None:
+    line = (
+        '{"trace_id": "a", "kind": "model", "name": "m1", "latency_ms": 1,'
+        ' "input_tokens": 1000000, "cached_input_tokens": 800000, "output_tokens": 0}'
+    )
+    steps = read_steps(write(tmp_path, [line]))
+
+    [cached] = summarise(steps, {"m1": Price(Decimal(3), Decimal(15), Decimal("0.3"))})
+    [full] = summarise(steps, {"m1": Price(Decimal(3), Decimal(15))})
+
+    assert cached.cost_usd == Decimal("0.84")  # 0.2M at $3 + 0.8M at $0.30
+    assert full.cost_usd == Decimal(3)  # without a cached rate, every input token is full price
+
+
 @pytest.mark.parametrize(
     ("line", "reason"),
     [
@@ -55,6 +69,11 @@ def test_cost_needs_a_price_for_every_model(tmp_path: Path) -> None:
         ('{"trace_id": "a", "kind": "tool", "name": "", "latency_ms": 1}', "'name'"),
         ('{"trace_id": "a", "kind": "tool", "name": "x", "latency_ms": 1, "detail": 3}', "detail"),
         ('{"trace_id": "a", "kind": "tool", "name": "x", "latency_ms": 1, "error": 5}', "'error'"),
+        (
+            '{"trace_id": "a", "kind": "model", "name": "x", "latency_ms": 1,'
+            ' "input_tokens": 5, "cached_input_tokens": 6}',
+            "cannot exceed",
+        ),
     ],
 )
 def test_bad_lines_fail_with_their_line_number(tmp_path: Path, line: str, reason: str) -> None:
@@ -73,6 +92,10 @@ def test_numeric_trace_ids_are_accepted(tmp_path: Path) -> None:
 
 def test_parse_price() -> None:
     assert parse_price("claude=3,15") == ("claude", Price(Decimal(3), Decimal(15)))
+    assert parse_price("claude=3,15,0.3") == (
+        "claude",
+        Price(Decimal(3), Decimal(15), Decimal("0.3")),
+    )
     for bad in (
         "claude",
         "=3,15",
@@ -81,6 +104,8 @@ def test_parse_price() -> None:
         "claude=-1,2",
         "claude=nan,1",
         "claude=3,inf",
+        "claude=3,15,-1",
+        "claude=3,15,0.3,1",
     ):
         with pytest.raises(TraceError):
             parse_price(bad)

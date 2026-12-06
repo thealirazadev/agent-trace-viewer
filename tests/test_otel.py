@@ -60,6 +60,7 @@ def test_collector_jsonl_with_hex_ids_and_unrelated_spans(tmp_path: Path) -> Non
                 "gen_ai.request.model": "m",
                 "gen_ai.response.model": "m-2026",
                 "gen_ai.usage.input_tokens": 7,
+                "gen_ai.usage.cache_read.input_tokens": 5,
             },
             2_000_000,
             7_000_000,
@@ -86,6 +87,7 @@ def test_collector_jsonl_with_hex_ids_and_unrelated_spans(tmp_path: Path) -> Non
     ]
     assert steps[0].error == "error"
     assert steps[1].input_tokens == 7 and steps[1].output_tokens == 0
+    assert steps[1].cached_input_tokens == 5
 
 
 def test_bad_otlp_input_is_reported(tmp_path: Path) -> None:

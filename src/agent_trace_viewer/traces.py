@@ -26,6 +26,8 @@ class Step:
     turn: int = 0
     input_tokens: int = 0
     output_tokens: int = 0
+    cached_input_tokens: int = 0
+    """The part of input_tokens served from the provider's prompt cache."""
     error: str | None = None
     detail: dict[str, Any] = field(default_factory=dict)
     result: str | None = None
@@ -34,10 +36,11 @@ class Step:
 
 @dataclass(frozen=True)
 class Price:
-    """USD per million tokens."""
+    """USD per million tokens. Cached input costs the full input rate unless a rate is given."""
 
     input: Decimal
     output: Decimal
+    cached: Decimal | None = None
 
 
 @dataclass
@@ -89,14 +92,19 @@ def parse_step(raw: Any) -> Step:
     trace_id = raw.get("trace_id")
     if isinstance(trace_id, int) and not isinstance(trace_id, bool):
         raw = {**raw, "trace_id": str(trace_id)}  # numeric ids, such as eval case numbers
+    input_tokens = _int(raw, "input_tokens", 0)
+    cached = _int(raw, "cached_input_tokens", 0)
+    if cached > input_tokens:
+        raise TraceError("'cached_input_tokens' cannot exceed 'input_tokens'")
     return Step(
         trace_id=_str(raw, "trace_id"),
         kind=kind,
         name=_str(raw, "name"),
         latency_ms=_int(raw, "latency_ms"),
         turn=_int(raw, "turn", 0),
-        input_tokens=_int(raw, "input_tokens", 0),
+        input_tokens=input_tokens,
         output_tokens=_int(raw, "output_tokens", 0),
+        cached_input_tokens=cached,
         error=error or None,
         detail=detail,
         result=result_text(raw.get("result")),
@@ -297,22 +305,28 @@ def trace_cost(steps: Iterable[Step], prices: Mapping[str, Price]) -> Decimal | 
         price = prices.get(step.name)
         if price is None:
             return None  # an unpriced model makes the total wrong, so show none
-        total += (step.input_tokens * price.input + step.output_tokens * price.output) / MTOK
+        cached = price.input if price.cached is None else price.cached
+        fresh = step.input_tokens - step.cached_input_tokens
+        total += (
+            fresh * price.input
+            + step.cached_input_tokens * cached
+            + step.output_tokens * price.output
+        ) / MTOK
     return total
 
 
 def parse_price(text: str) -> tuple[str, Price]:
-    """``MODEL=IN,OUT`` in USD per million tokens."""
+    """``MODEL=IN,OUT[,CACHED]`` in USD per million tokens."""
     model, _, rates = text.partition("=")
     parts = rates.split(",")
-    if not model or len(parts) != 2:
-        raise TraceError(f"price '{text}' must look like MODEL=IN,OUT")
+    if not model or len(parts) not in (2, 3):
+        raise TraceError(f"price '{text}' must look like MODEL=IN,OUT or MODEL=IN,OUT,CACHED")
     try:
-        price = Price(Decimal(parts[0]), Decimal(parts[1]))
+        values = [Decimal(part) for part in parts]
     except ArithmeticError as exc:
         raise TraceError(f"price '{text}' has a rate that is not a number") from exc
-    if not (price.input.is_finite() and price.output.is_finite()):
+    if not all(value.is_finite() for value in values):
         raise TraceError(f"price '{text}' has a rate that is not a number")
-    if price.input < 0 or price.output < 0:
+    if any(value < 0 for value in values):
         raise TraceError(f"price '{text}' has a negative rate")
-    return model, price
+    return model, Price(*values)
