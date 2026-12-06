@@ -68,3 +68,11 @@ upgrade.
   file, so there is no flag to forget.
 - **Nearest-rank percentiles.** With a handful of calls, interpolated percentiles invent
   latencies that never happened; nearest-rank always reports a real one.
+
+## 7. Diffs compare per-trace averages and gate on spend only
+
+`atv diff` divides calls, tokens, and cost by the number of traces in each run, because a
+before and after run rarely cover the same number of cases. Latency percentiles are shown for
+every step but never fail the command: wall time moves with provider load, and a gate that
+flakes gets switched off. Tokens and cost per trace are deterministic enough for a model and a
+prompt to be gated in CI with `--max-increase`.

@@ -61,6 +61,23 @@ percent is still 30 percent unique lines, and the one the agent needed may be am
 So read it as a shortlist, not a verdict: the tools at the top are the ones worth trimming or
 summarising first, and the ones at the bottom are dense enough that there is nothing to win.
 
+Compare two runs, before and after a prompt or model change:
+
+```bash
+$ atv --price claude-sonnet-5-5=3,15 diff examples/support-agent.jsonl examples/support-agent-trimmed.jsonl
+traces 3  tokens/trace 7,131 -> 6,031 (-15%)  cost/trace $0.0248 -> $0.0216 (-13%)
+
+step                kind  calls/trace                 p95 ms     tokens/call  errors
+get_order           tool          0.3    5,000 -> 640 (-87%)               0  1 -> 0
+claude-sonnet-5-5  model          2.3  1,720 -> 1,540 (-10%)  3,056 -> 2,585       0
+handoff             tool          0.3                      8               0       0
+...
+```
+
+Calls and tokens are per trace, so runs over different numbers of traces compare fairly.
+`--max-increase PCT` exits 1 when tokens or cost per trace grow by more than PCT percent, which
+turns the diff into a CI gate. Latency is shown but never gated: it is too noisy across runs.
+
 `--price MODEL=IN,OUT` takes USD per million input and output tokens and can be repeated per
 model. Prices are never built in, because they change; without them the report shows tokens only.
 If a trace uses a model you did not price, its cost shows as `-` rather than a wrong total.
