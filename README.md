@@ -79,8 +79,10 @@ Calls and tokens are per trace, so runs over different numbers of traces compare
 turns the diff into a CI gate. Latency is shown but never gated: it is too noisy across runs.
 
 `--price MODEL=IN,OUT` takes USD per million input and output tokens and can be repeated per
-model. Prices are never built in, because they change; without them the report shows tokens only.
-If a trace uses a model you did not price, its cost shows as `-` rather than a wrong total.
+model. Add a third rate, `MODEL=IN,OUT,CACHED`, for input read from the provider's prompt cache;
+without it, cached input is charged at the full input rate. Prices are never built in, because they
+change; without them the report shows tokens only. If a trace uses a model you did not price, its
+cost shows as `-` rather than a wrong total.
 
 Traces with a failed step open expanded in the report, so failures are the first thing you see.
 
@@ -101,6 +103,7 @@ One JSON object per line:
 | `latency_ms` | yes | Wall time of the step |
 | `turn` | no | Turn inside the trace (default 0) |
 | `input_tokens`, `output_tokens` | no | Provider-reported usage (default 0) |
+| `cached_input_tokens` | no | The part of `input_tokens` read from the prompt cache (default 0) |
 | `error` | no | Set when the step failed |
 | `detail` | no | Any object: tool input, stop reason |
 | `result` | no | What the step returned; text is kept as is, JSON is stored compactly |

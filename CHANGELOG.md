@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- `atv diff`: compares two runs per trace and can fail CI when tokens or cost grow.
+- OpenTelemetry exports: tool results and embedding calls are read too.
+- Cached input: steps take `cached_input_tokens` (read from
+  `gen_ai.usage.cache_read.input_tokens` in OTel exports), and `--price MODEL=IN,OUT,CACHED`
+  prices it at the cached rate.
+
 ## 0.3.0 - 2026-11-30
 
 - `atv bloat`: how much of each tool's returned text is repetition, ranked by the bytes a

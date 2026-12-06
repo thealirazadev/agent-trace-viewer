@@ -12,6 +12,7 @@ A trace is the list of steps one agent run took. Each line is one step:
 | `latency_ms` | integer >= 0 | yes | Wall time of the step |
 | `turn` | integer | no | Turn number inside the trace, default 0 |
 | `input_tokens`, `output_tokens` | integer >= 0 | no | Provider-reported usage, default 0 |
+| `cached_input_tokens` | integer, at most `input_tokens` | no | Input read from the provider's prompt cache, default 0 |
 | `error` | string | no | Set when the step failed |
 | `detail` | object | no | Anything else (tool input, stop reason); shown as JSON |
 | `result` | string or JSON | no | What the step returned; measured by `atv bloat` |
@@ -35,7 +36,10 @@ viewer that silently drops steps would hide exactly the failures it exists to sh
 
 Prices change and differ by model, so the tool never hardcodes them. Pass
 `--price MODEL=IN,OUT` (USD per million tokens) to add cost columns; without it, the report shows
-tokens only.
+tokens only. Cache reads are a subset of input, as in OpenTelemetry's
+`gen_ai.usage.cache_read.input_tokens`, and an agent with a warm cache pays a fraction of the input
+rate for them, so an optional third rate prices them; leaving it out charges them in full, which can
+only overstate cost. Cache writes are charged at the input rate.
 
 ## 5. Repetition is measured, not guessed
 
