@@ -5,7 +5,14 @@ from collections.abc import Sequence
 from decimal import Decimal
 from html import escape
 
-from agent_trace_viewer.traces import StepStats, Summary, ToolBloat
+from agent_trace_viewer.traces import (
+    RunTotals,
+    StepChange,
+    StepStats,
+    Summary,
+    ToolBloat,
+    growth,
+)
 
 
 def _cost(value: Decimal | None) -> str:
@@ -43,6 +50,60 @@ def stats_table(stats: list[StepStats]) -> str:
         )
         for s in stats
     ]
+    return _columns(header, rows)
+
+
+def _pct(change: float | None) -> str:
+    return "" if not change else f" ({100 * change:+.0f}%)"
+
+
+def _arrow(before: str, after: str) -> str:
+    return before if before == after else f"{before} -> {after}"
+
+
+def diff_totals(before: RunTotals, after: RunTotals) -> str:
+    parts = [
+        f"traces {_arrow(str(before.traces), str(after.traces))}",
+        f"tokens/trace {_arrow(f'{before.tokens:,.0f}', f'{after.tokens:,.0f}')}"
+        + _pct(growth(before.tokens, after.tokens)),
+    ]
+    if before.cost_usd is not None and after.cost_usd is not None:
+        parts.append(
+            f"cost/trace {_arrow(_cost(before.cost_usd), _cost(after.cost_usd))}"
+            + _pct(growth(before.cost_usd, after.cost_usd))
+        )
+    return "  ".join(parts)
+
+
+def diff_table(changes: list[StepChange], before_traces: int, after_traces: int) -> str:
+    def calls(stats: StepStats | None, traces: int) -> str:
+        return "-" if stats is None else f"{stats.calls / max(traces, 1):.1f}"
+
+    def p95(stats: StepStats | None) -> str:
+        return "-" if stats is None else f"{stats.p95_ms:,}"
+
+    def tokens(stats: StepStats | None) -> str:
+        if stats is None:
+            return "-"
+        return f"{(stats.input_tokens + stats.output_tokens) / stats.calls:,.0f}"
+
+    def errors(stats: StepStats | None) -> str:
+        return "-" if stats is None else str(stats.errors)
+
+    header = ("step", "kind", "calls/trace", "p95 ms", "tokens/call", "errors")
+    rows = []
+    for c in changes:
+        p95_change = growth(c.before.p95_ms, c.after.p95_ms) if c.before and c.after else None
+        rows.append(
+            (
+                c.name + ("" if c.before else " (new)") + ("" if c.after else " (gone)"),
+                c.kind,
+                _arrow(calls(c.before, before_traces), calls(c.after, after_traces)),
+                _arrow(p95(c.before), p95(c.after)) + _pct(p95_change),
+                _arrow(tokens(c.before), tokens(c.after)),
+                _arrow(errors(c.before), errors(c.after)),
+            )
+        )
     return _columns(header, rows)
 
 

@@ -1,15 +1,27 @@
 """``atv summary FILE`` prints a table per trace, ``atv stats FILE`` per step name,
-``atv bloat FILE`` shows how much of each tool's output is repetition, and
-``atv render FILE -o report.html`` writes a report."""
+``atv bloat FILE`` shows how much of each tool's output is repetition,
+``atv diff BEFORE AFTER`` compares two runs, and ``atv render FILE -o report.html`` writes a
+report."""
 
 import argparse
 import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from agent_trace_viewer.render import bloat_table, html, stats_table, table
+from agent_trace_viewer.render import (
+    bloat_table,
+    diff_table,
+    diff_totals,
+    html,
+    stats_table,
+    table,
+)
 from agent_trace_viewer.traces import (
+    RunTotals,
+    Summary,
     TraceError,
+    compare_steps,
+    growth,
     parse_price,
     read_steps,
     step_stats,
@@ -34,6 +46,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     stats.add_argument("file", type=Path)
     bloat = sub.add_parser("bloat", help="how much of each tool's returned text is repetition")
     bloat.add_argument("file", type=Path)
+    diff = sub.add_parser("diff", help="compare two runs step by step")
+    diff.add_argument("before", type=Path)
+    diff.add_argument("file", type=Path, metavar="after")
+    diff.add_argument(
+        "--max-increase",
+        type=float,
+        metavar="PCT",
+        help="exit 1 when tokens or cost per trace grow by more than PCT percent",
+    )
     render = sub.add_parser("render", help="write a self-contained HTML report")
     render.add_argument("file", type=Path)
     render.add_argument("-o", "--output", type=Path, required=True)
@@ -43,6 +64,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         prices = dict(parse_price(p) for p in args.price)
         summaries = summarise(read_steps(args.file), prices)
+        baseline = summarise(read_steps(args.before), prices) if args.command == "diff" else []
     except (TraceError, OSError) as exc:
         print(f"atv: {exc}", file=sys.stderr)
         return 2
@@ -53,6 +75,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "summary":
         print(table(summaries))
         return 0
+    if args.command == "diff":
+        return _diff(baseline, summaries, args.max_increase)
     steps = [s for summary in summaries for s in summary.steps]
     if args.command == "stats":
         print(stats_table(step_stats(steps)))
@@ -75,6 +99,33 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 2
     print(f"wrote {args.output} ({len(summaries)} traces)")
     return 0
+
+
+def _diff(before: list[Summary], after: list[Summary], max_increase: float | None) -> int:
+    old, new = RunTotals.of(before), RunTotals.of(after)
+    print(diff_totals(old, new))
+    print()
+    changes = compare_steps(
+        [s for summary in before for s in summary.steps],
+        [s for summary in after for s in summary.steps],
+    )
+    print(diff_table(changes, old.traces, new.traces))
+    if max_increase is None:
+        return 0
+    grew = [
+        (label, change)
+        for label, change in (
+            ("tokens per trace", growth(old.tokens, new.tokens)),
+            (
+                "cost per trace",
+                growth(old.cost_usd, new.cost_usd) if old.cost_usd and new.cost_usd else None,
+            ),
+        )
+        if change is not None and 100 * change > max_increase
+    ]
+    for label, change in grew:
+        print(f"atv: {label} grew {100 * change:.0f}%, over {max_increase:g}%", file=sys.stderr)
+    return 1 if grew else 0
 
 
 if __name__ == "__main__":

@@ -1,0 +1,72 @@
+import json
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+
+from agent_trace_viewer.cli import main
+from agent_trace_viewer.traces import Price, RunTotals, Step, compare_steps, summarise
+
+
+def write(path: Path, *steps: dict) -> Path:
+    path.write_text("".join(json.dumps(s) + "\n" for s in steps))
+    return path
+
+
+def model(trace: str, ms: int, tokens: int) -> dict:
+    return {
+        "trace_id": trace,
+        "kind": "model",
+        "name": "m",
+        "latency_ms": ms,
+        "input_tokens": tokens,
+        "output_tokens": 0,
+    }
+
+
+def tool(trace: str, name: str, ms: int) -> dict:
+    return {"trace_id": trace, "kind": "tool", "name": name, "latency_ms": ms}
+
+
+def test_changes_cover_both_runs_and_rank_by_p95_change() -> None:
+    before = [Step("a", "tool", "search", 100), Step("a", "tool", "old", 50)]
+    after = [Step("a", "tool", "search", 700), Step("a", "tool", "new", 20)]
+
+    changes = compare_steps(before, after)
+
+    assert [(c.name, c.p95_delta_ms) for c in changes] == [
+        ("search", 600),
+        ("old", -50),
+        ("new", 20),
+    ]
+    assert changes[1].after is None and changes[2].before is None
+
+
+def test_totals_are_per_trace_and_cost_needs_every_trace_priced() -> None:
+    steps = [Step("a", "model", "m", 1, input_tokens=10), Step("b", "model", "x", 1, 30)]
+
+    partly_priced = RunTotals.of(summarise(steps, {"m": Price(Decimal(1), Decimal(1))}))
+
+    assert (partly_priced.traces, partly_priced.tokens, partly_priced.cost_usd) == (2, 5, None)
+
+
+def test_diff_command_fails_when_tokens_per_trace_grow_past_the_limit(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    before = write(tmp_path / "b.jsonl", model("1", 100, 1000), model("2", 100, 1000))
+    after = write(tmp_path / "a.jsonl", model("1", 120, 1300), tool("1", "search", 40))
+
+    assert main(["diff", str(before), str(after)]) == 0
+    assert main(["diff", str(before), str(after), "--max-increase", "50"]) == 0
+    assert main(["diff", str(before), str(after), "--max-increase", "20"]) == 1
+
+    out, err = capsys.readouterr()
+    assert "tokens/trace 1,000 -> 1,300 (+30%)" in out
+    assert "search (new)" in out
+    assert "tokens per trace grew 30%, over 20%" in err
+
+
+def test_diff_reports_an_unreadable_baseline(tmp_path: Path) -> None:
+    after = write(tmp_path / "a.jsonl", model("1", 1, 1))
+
+    assert main(["diff", str(tmp_path / "missing.jsonl"), str(after)]) == 2

@@ -190,6 +190,56 @@ def step_stats(steps: Iterable[Step]) -> list[StepStats]:
 
 
 @dataclass(frozen=True)
+class RunTotals:
+    """Per-trace averages, so runs over different numbers of traces stay comparable."""
+
+    traces: int
+    tokens: float
+    cost_usd: Decimal | None
+
+    @classmethod
+    def of(cls, summaries: list[Summary]) -> "RunTotals":
+        count = len(summaries) or 1
+        costs = [s.cost_usd for s in summaries if s.cost_usd is not None]
+        cost = sum(costs, Decimal(0)) / count if len(costs) == len(summaries) else None
+        tokens = sum(s.input_tokens + s.output_tokens for s in summaries) / count
+        return cls(len(summaries), tokens, cost)
+
+
+@dataclass(frozen=True)
+class StepChange:
+    """One model or tool name in two runs; ``None`` on the side where it never ran."""
+
+    kind: str
+    name: str
+    before: StepStats | None
+    after: StepStats | None
+
+    @property
+    def p95_delta_ms(self) -> int:
+        return (self.after.p95_ms if self.after else 0) - (self.before.p95_ms if self.before else 0)
+
+
+def compare_steps(before: Iterable[Step], after: Iterable[Step]) -> list[StepChange]:
+    """Every step name in either run, biggest p95 change first (new and removed steps count
+    their whole p95)."""
+    old = {(s.kind, s.name): s for s in step_stats(before)}
+    new = {(s.kind, s.name): s for s in step_stats(after)}
+    changes = [
+        StepChange(kind, name, old.get((kind, name)), new.get((kind, name)))
+        for kind, name in dict.fromkeys([*new, *old])
+    ]
+    return sorted(changes, key=lambda c: (-abs(c.p95_delta_ms), c.kind, c.name))
+
+
+def growth(before: float | Decimal, after: float | Decimal) -> float | None:
+    """Relative change, or None when there is no base to compare against."""
+    if not before:
+        return None
+    return float(after) / float(before) - 1
+
+
+@dataclass(frozen=True)
 class ToolBloat:
     """How much of one tool's returned text is repetition."""
 
