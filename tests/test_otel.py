@@ -123,3 +123,36 @@ def test_trace_ids_are_shown_as_hex() -> None:
 def test_the_cli_reads_otlp_files(capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["summary", str(EXAMPLE)]) == 0
     assert "fad5ef2d4e5c687e95cea4f63db5dc5a" in capsys.readouterr().out
+
+
+def test_tool_results_and_embedding_calls_are_read(tmp_path: Path) -> None:
+    path = tmp_path / "export.json"
+    path.write_text(
+        export(
+            span(
+                "embeddings m",
+                {
+                    "gen_ai.operation.name": "embeddings",
+                    "gen_ai.request.model": "embed-1",
+                    "gen_ai.usage.input_tokens": 12,
+                },
+                0,
+                2_000_000,
+            ),
+            span(
+                "execute_tool search",
+                {
+                    "gen_ai.operation.name": "execute_tool",
+                    "gen_ai.tool.name": "search",
+                    "gen_ai.tool.call.result": '{"hits": []}',
+                },
+                3_000_000,
+                4_000_000,
+            ),
+        )
+    )
+
+    model, tool = read_steps(path)
+
+    assert (model.kind, model.name, model.input_tokens) == ("model", "embed-1", 12)
+    assert (tool.kind, tool.result) == ("tool", '{"hits": []}')

@@ -67,9 +67,8 @@ def _str(raw: Mapping[str, Any], key: str) -> str:
     return value
 
 
-def _result(raw: Mapping[str, Any]) -> str | None:
-    """``result`` as text. Already-text results are left byte for byte as the agent saw them."""
-    value = raw.get("result")
+def result_text(value: Any) -> str | None:
+    """A step result as text. Already-text results are left byte for byte as the agent saw them."""
     if value is None or isinstance(value, str):
         return value
     return json.dumps(value, sort_keys=True, separators=(",", ":"))
@@ -100,7 +99,7 @@ def parse_step(raw: Any) -> Step:
         output_tokens=_int(raw, "output_tokens", 0),
         error=error or None,
         detail=detail,
-        result=_result(raw),
+        result=result_text(raw.get("result")),
     )
 
 

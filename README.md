@@ -96,10 +96,11 @@ hide the failures it exists to show.
 `atv` reads OTLP/JSON trace exports directly: the OpenTelemetry Collector's file exporter output
 (one export per line) or a single pretty-printed export. Spans that follow the
 [GenAI semantic conventions](https://opentelemetry.io/docs/specs/semconv/gen-ai/) become steps:
-`gen_ai.operation.name` `chat` (or `text_completion`, `generate_content`) is a model call named
-by `gen_ai.response.model` or `gen_ai.request.model`, and `execute_tool` is a tool call named by
-`gen_ai.tool.name`. Tokens come from `gen_ai.usage.*`, latency from the span times, and an
-`ERROR` status becomes the step's error. Other spans (agent wrappers, HTTP, database) are
+`gen_ai.operation.name` `chat` (or `text_completion`, `generate_content`, `embeddings`) is a
+model call named by `gen_ai.response.model` or `gen_ai.request.model`, and `execute_tool` is a
+tool call named by `gen_ai.tool.name`, with `gen_ai.tool.call.result` as its result for
+`atv bloat`. Tokens come from `gen_ai.usage.*`, latency from the span times, and an `ERROR`
+status becomes the step's error. Other spans (agent wrappers, HTTP, database) are
 skipped. Trace ids are shown as hex, whether the export wrote hex or base64.
 
 ```bash

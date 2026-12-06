@@ -13,9 +13,10 @@ from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
-from agent_trace_viewer.traces import Step, TraceError
+from agent_trace_viewer.traces import Step, TraceError, result_text
 
-MODEL_OPERATIONS = {"chat", "text_completion", "generate_content", "completion"}
+# Embedding calls are billed per input token, so they belong in cost and latency too.
+MODEL_OPERATIONS = {"chat", "text_completion", "generate_content", "completion", "embeddings"}
 TOOL_OPERATIONS = {"execute_tool"}
 STATUS_ERROR = (2, "STATUS_CODE_ERROR")
 
@@ -106,6 +107,7 @@ def _step(span: Mapping[str, Any]) -> tuple[int, Step] | None:
         detail["tool_call_id"] = attrs["gen_ai.tool.call.id"]
     if "gen_ai.response.finish_reasons" in attrs:
         detail["finish_reasons"] = attrs["gen_ai.response.finish_reasons"]
+    result = attrs.get("gen_ai.tool.call.result") if kind == "tool" else None
     return start, Step(
         trace_id=trace_id,
         kind=kind,
@@ -115,6 +117,7 @@ def _step(span: Mapping[str, Any]) -> tuple[int, Step] | None:
         output_tokens=_tokens(attrs, "gen_ai.usage.output_tokens"),
         error=str(error) if error else None,
         detail={k: v for k, v in detail.items() if v is not None},
+        result=result_text(result),
     )
 
 
