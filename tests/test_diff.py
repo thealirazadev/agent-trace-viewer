@@ -85,3 +85,30 @@ def test_cost_gate_fails_when_a_run_uses_a_model_without_a_price(
     assert "cost per trace cannot be compared: no --price for bigger" in capsys.readouterr().err
     # Without --price the gate is on tokens alone, as before.
     assert main(["diff", str(before), str(after), "--max-increase", "10"]) == 0
+
+
+def test_diff_fails_when_the_baseline_has_no_steps(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # A baseline that failed to export must not let every change through the gate.
+    before = tmp_path / "b.jsonl"
+    before.write_text("")
+    after = write(tmp_path / "a.jsonl", model("1", 100, 5000))
+
+    assert main(["diff", str(before), str(after), "--max-increase", "10"]) == 1
+    assert "b.jsonl has no steps" in capsys.readouterr().err
+
+
+def test_gate_fails_when_spend_grows_from_zero(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # A local model priced at zero swapped for a paid one is the change the gate exists for.
+    before = write(tmp_path / "b.jsonl", {**model("1", 100, 1000), "name": "local"})
+    after = write(tmp_path / "a.jsonl", {**model("1", 100, 1000), "name": "hosted"})
+    prices = ["--price", "local=0,0", "--price", "hosted=3,15"]
+
+    assert main([*prices, "diff", str(before), str(after), "--max-increase", "10"]) == 1
+    assert "cost per trace grew from $0.0000 to $0.0030, over 10%" in capsys.readouterr().err
+    # Zero to zero is no growth.
+    free = ["--price", "local=0,0", "--price", "hosted=0,0"]
+    assert main([*free, "diff", str(before), str(after), "--max-increase", "10"]) == 0

@@ -81,4 +81,5 @@ every step but never fail the command: wall time moves with provider load, and a
 flakes gets switched off. Tokens and cost per trace are deterministic enough for a model and a
 prompt to be gated in CI with `--max-increase`. When prices are given, a run with an unpriced
 model fails the gate: its cost is unknown, and a model switch is the change most likely to move
-spend.
+spend. Growth from zero has no percentage, so it counts as over any limit, and an empty
+baseline fails the command: a gate that passes when the baseline export broke checks nothing.

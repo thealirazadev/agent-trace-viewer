@@ -6,6 +6,7 @@ report."""
 import argparse
 import sys
 from collections.abc import Mapping, Sequence
+from decimal import Decimal
 from pathlib import Path
 
 from agent_trace_viewer.render import (
@@ -74,6 +75,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     if not summaries:
         print(f"atv: {args.file} has no steps", file=sys.stderr)
         return 1
+    if args.command == "diff" and not baseline:
+        # An empty baseline (an export that failed) would otherwise pass every gate.
+        print(f"atv: {args.before} has no steps", file=sys.stderr)
+        return 1
     if args.command == "summary":
         print(table(summaries))
         return 0
@@ -119,19 +124,32 @@ def _diff(
     print(diff_table(changes, old.traces, new.traces))
     if max_increase is None:
         return 0
-    grew = [
-        (label, change)
-        for label, change in (
-            ("tokens per trace", growth(old.tokens, new.tokens)),
+    checks: list[tuple[str, float | Decimal, float | Decimal, str, str]] = [
+        ("tokens per trace", old.tokens, new.tokens, f"{old.tokens:,.0f}", f"{new.tokens:,.0f}")
+    ]
+    if old.cost_usd is not None and new.cost_usd is not None:
+        checks.append(
             (
                 "cost per trace",
-                growth(old.cost_usd, new.cost_usd) if old.cost_usd and new.cost_usd else None,
-            ),
+                old.cost_usd,
+                new.cost_usd,
+                f"${old.cost_usd:.4f}",
+                f"${new.cost_usd:.4f}",
+            )
         )
-        if change is not None and 100 * change > max_increase
-    ]
-    for label, change in grew:
-        print(f"atv: {label} grew {100 * change:.0f}%, over {max_increase:g}%", file=sys.stderr)
+    grew = False
+    for label, before_value, after_value, before_text, after_text in checks:
+        change = growth(before_value, after_value)
+        if change is None and after_value > 0:
+            # Growth from zero has no percentage, but it exceeds any limit.
+            print(
+                f"atv: {label} grew from {before_text} to {after_text}, over {max_increase:g}%",
+                file=sys.stderr,
+            )
+            grew = True
+        elif change is not None and 100 * change > max_increase:
+            print(f"atv: {label} grew {100 * change:.0f}%, over {max_increase:g}%", file=sys.stderr)
+            grew = True
     # With prices given, a run whose cost cannot be computed would pass the cost gate unchecked:
     # switching to a model nobody priced is exactly the change the gate is there to catch.
     missing = (

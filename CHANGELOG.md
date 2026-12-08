@@ -13,6 +13,8 @@
   read, and a file that is not UTF-8 fails with its name instead of a traceback.
 - A malformed OpenTelemetry export (a list that is not a list, an attribute that is not an
   object, an `intValue` that is not a number) fails with `file: reason` instead of a traceback.
+- `atv diff` exits 1 when the baseline has no steps, and `--max-increase` fails when tokens or
+  cost per trace grow from zero, which has no percentage and used to pass.
 
 ## 0.3.0 - 2026-11-30
 
