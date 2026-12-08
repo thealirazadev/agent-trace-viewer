@@ -116,7 +116,11 @@ def read_steps(path: Path) -> list[Step]:
 
     OpenTelemetry OTLP/JSON exports are detected and read with ``otel.read_otlp``.
     """
-    text = path.read_text(encoding="utf-8")
+    try:
+        # utf-8-sig also drops a byte order mark, which Windows PowerShell 5.1 writes.
+        text = path.read_text(encoding="utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise TraceError(f"{path}: not UTF-8 text (bad byte at offset {exc.start})") from exc
     from agent_trace_viewer import otel  # imports Step from here
 
     if otel.looks_like_otlp(text):

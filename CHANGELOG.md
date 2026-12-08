@@ -9,6 +9,8 @@
   prices it at the cached rate.
 - `atv diff --max-increase` with `--price` fails when either run uses a model that has no price,
   naming it, instead of passing the cost check because the cost could not be computed.
+- Trace files that start with a UTF-8 byte order mark (Windows PowerShell 5.1 writes one) are
+  read, and a file that is not UTF-8 fails with its name instead of a traceback.
 
 ## 0.3.0 - 2026-11-30
 

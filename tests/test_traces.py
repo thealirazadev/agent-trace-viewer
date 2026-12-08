@@ -123,3 +123,21 @@ def test_empty_error_means_no_error(tmp_path: Path) -> None:
     [step] = read_steps(write(tmp_path, [line]))
     assert step.error is None
     assert summarise([step])[0].errors == 0
+
+
+def test_a_byte_order_mark_is_ignored(tmp_path: Path) -> None:
+    # Windows PowerShell 5.1 writes one with `Out-File -Encoding utf8`.
+    path = tmp_path / "bom.jsonl"
+    path.write_bytes(b"\xef\xbb\xbf" + LINES[1].encode() + b"\n")
+
+    [step] = read_steps(path)
+
+    assert step.name == "search"
+
+
+def test_a_file_that_is_not_utf8_fails_with_its_name(tmp_path: Path) -> None:
+    path = tmp_path / "latin1.jsonl"
+    path.write_bytes(LINES[1].replace("search", "b\xfcsqueda").encode("latin-1") + b"\n")
+
+    with pytest.raises(TraceError, match=r"latin1\.jsonl: not UTF-8 text"):
+        read_steps(path)
