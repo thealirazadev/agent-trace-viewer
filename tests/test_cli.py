@@ -51,3 +51,23 @@ def test_errors_exit_non_zero(tmp_path: Path, capsys: pytest.CaptureFixture[str]
     assert main(["summary", str(empty)]) == 1
     assert main(["summary", str(tmp_path / "missing.jsonl")]) == 2
     assert main(["--price", "nope", "summary", str(EXAMPLE)]) == 2
+
+
+def test_control_characters_in_names_are_shown_escaped(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # A tool name the model made up reaches the terminal; it must not drive it or break columns.
+    trace = tmp_path / "t.jsonl"
+    trace.write_text(
+        '{"trace_id": "x\\ny", "kind": "tool", "name": "\\u001b[2Jwipe\\tit", "latency_ms": 1}\n'
+        '{"trace_id": "caf\\u00e9", "kind": "tool", "name": "search", "latency_ms": 1}\n'
+    )
+
+    assert main(["summary", str(trace)]) == 0
+    assert main(["stats", str(trace)]) == 0
+
+    out = capsys.readouterr().out
+    assert "\x1b" not in out and "\t" not in out
+    assert "x\\ny" in out and "\\x1b[2Jwipe\\tit" in out
+    assert "café" in out  # printable text is left alone
+    assert len(out.splitlines()) == 6
