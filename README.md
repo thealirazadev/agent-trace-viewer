@@ -77,6 +77,8 @@ handoff             tool          0.3                      8               0    
 Calls and tokens are per trace, so runs over different numbers of traces compare fairly.
 `--max-increase PCT` exits 1 when tokens or cost per trace grow by more than PCT percent, which
 turns the diff into a CI gate. Latency is shown but never gated: it is too noisy across runs.
+With `--price`, the gate also exits 1 when either run uses a model you did not price, so switching
+to an unpriced model cannot slip past the cost check.
 
 `--price MODEL=IN,OUT` takes USD per million input and output tokens and can be repeated per
 model. Add a third rate, `MODEL=IN,OUT,CACHED`, for input read from the provider's prompt cache;

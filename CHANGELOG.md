@@ -7,6 +7,8 @@
 - Cached input: steps take `cached_input_tokens` (read from
   `gen_ai.usage.cache_read.input_tokens` in OTel exports), and `--price MODEL=IN,OUT,CACHED`
   prices it at the cached rate.
+- `atv diff --max-increase` with `--price` fails when either run uses a model that has no price,
+  naming it, instead of passing the cost check because the cost could not be computed.
 
 ## 0.3.0 - 2026-11-30
 

@@ -71,3 +71,17 @@ def test_diff_reports_an_unreadable_baseline(tmp_path: Path) -> None:
     after = write(tmp_path / "a.jsonl", model("1", 1, 1))
 
     assert main(["diff", str(tmp_path / "missing.jsonl"), str(after)]) == 2
+
+
+def test_cost_gate_fails_when_a_run_uses_a_model_without_a_price(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    before = write(tmp_path / "b.jsonl", model("1", 100, 1000))
+    switched = {**model("1", 100, 1000), "name": "bigger"}
+    after = write(tmp_path / "a.jsonl", switched)
+    gate = ["--price", "m=1,1", "diff", str(before), str(after), "--max-increase", "10"]
+
+    assert main(gate) == 1
+    assert "cost per trace cannot be compared: no --price for bigger" in capsys.readouterr().err
+    # Without --price the gate is on tokens alone, as before.
+    assert main(["diff", str(before), str(after), "--max-increase", "10"]) == 0

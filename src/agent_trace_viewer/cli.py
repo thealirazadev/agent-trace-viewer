@@ -5,7 +5,7 @@ report."""
 
 import argparse
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from agent_trace_viewer.render import (
@@ -17,6 +17,7 @@ from agent_trace_viewer.render import (
     table,
 )
 from agent_trace_viewer.traces import (
+    Price,
     RunTotals,
     Summary,
     TraceError,
@@ -27,6 +28,7 @@ from agent_trace_viewer.traces import (
     step_stats,
     summarise,
     tool_bloat,
+    unpriced_models,
 )
 
 
@@ -76,7 +78,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(table(summaries))
         return 0
     if args.command == "diff":
-        return _diff(baseline, summaries, args.max_increase)
+        return _diff(baseline, summaries, args.max_increase, prices)
     steps = [s for summary in summaries for s in summary.steps]
     if args.command == "stats":
         print(stats_table(step_stats(steps)))
@@ -101,7 +103,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     return 0
 
 
-def _diff(before: list[Summary], after: list[Summary], max_increase: float | None) -> int:
+def _diff(
+    before: list[Summary],
+    after: list[Summary],
+    max_increase: float | None,
+    prices: Mapping[str, Price],
+) -> int:
     old, new = RunTotals.of(before), RunTotals.of(after)
     print(diff_totals(old, new))
     print()
@@ -125,7 +132,19 @@ def _diff(before: list[Summary], after: list[Summary], max_increase: float | Non
     ]
     for label, change in grew:
         print(f"atv: {label} grew {100 * change:.0f}%, over {max_increase:g}%", file=sys.stderr)
-    return 1 if grew else 0
+    # With prices given, a run whose cost cannot be computed would pass the cost gate unchecked:
+    # switching to a model nobody priced is exactly the change the gate is there to catch.
+    missing = (
+        unpriced_models([s for summary in before + after for s in summary.steps], prices)
+        if prices
+        else []
+    )
+    if missing:
+        print(
+            "atv: cost per trace cannot be compared: no --price for " + ", ".join(missing),
+            file=sys.stderr,
+        )
+    return 1 if grew or missing else 0
 
 
 if __name__ == "__main__":

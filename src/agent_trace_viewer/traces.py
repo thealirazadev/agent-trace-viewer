@@ -315,6 +315,11 @@ def trace_cost(steps: Iterable[Step], prices: Mapping[str, Price]) -> Decimal | 
     return total
 
 
+def unpriced_models(steps: Iterable[Step], prices: Mapping[str, Price]) -> list[str]:
+    """Model names with no price, in first-seen order: each one leaves its trace without a cost."""
+    return list(dict.fromkeys(s.name for s in steps if s.kind == "model" and s.name not in prices))
+
+
 def parse_price(text: str) -> tuple[str, Price]:
     """``MODEL=IN,OUT[,CACHED]`` in USD per million tokens."""
     model, _, rates = text.partition("=")
