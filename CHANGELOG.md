@@ -11,6 +11,8 @@
   naming it, instead of passing the cost check because the cost could not be computed.
 - Trace files that start with a UTF-8 byte order mark (Windows PowerShell 5.1 writes one) are
   read, and a file that is not UTF-8 fails with its name instead of a traceback.
+- A malformed OpenTelemetry export (a list that is not a list, an attribute that is not an
+  object, an `intValue` that is not a number) fails with `file: reason` instead of a traceback.
 
 ## 0.3.0 - 2026-11-30
 

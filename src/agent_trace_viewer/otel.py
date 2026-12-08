@@ -44,14 +44,38 @@ def _value(raw: Mapping[str, Any]) -> Any:
         if key in raw:
             return raw[key]
     if "intValue" in raw:
-        return int(raw["intValue"])  # OTLP/JSON encodes 64-bit integers as strings
+        try:
+            return int(raw["intValue"])  # OTLP/JSON encodes 64-bit integers as strings
+        except (TypeError, ValueError) as exc:
+            raise TraceError(f"intValue {raw['intValue']!r} is not an integer") from exc
     if "arrayValue" in raw:
-        return [_value(item) for item in raw["arrayValue"].get("values", [])]
+        values = _object(raw["arrayValue"], "arrayValue").get("values")
+        return [_value(_object(item, "array value")) for item in _items(values, "values")]
     return None
 
 
+def _object(value: Any, what: str) -> Mapping[str, Any]:
+    if not isinstance(value, dict):
+        raise TraceError(f"each {what} must be a JSON object")
+    return value
+
+
+def _items(value: Any, what: str) -> list[Any]:
+    """A repeated OTLP field: absent means empty, anything but a list is malformed."""
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        raise TraceError(f"'{what}' must be a list")
+    return value
+
+
 def _attributes(span: Mapping[str, Any]) -> dict[str, Any]:
-    return {a["key"]: _value(a.get("value", {})) for a in span.get("attributes", []) if "key" in a}
+    attributes = {}
+    for item in _items(span.get("attributes"), "attributes"):
+        attribute = _object(item, "attribute")
+        if "key" in attribute:
+            attributes[attribute["key"]] = _value(_object(attribute.get("value") or {}, "value"))
+    return attributes
 
 
 def _export(value: Any, where: str) -> Mapping[str, Any]:
@@ -60,14 +84,15 @@ def _export(value: Any, where: str) -> Mapping[str, Any]:
     return value
 
 
-def _requests(text: str, path: Path) -> Iterator[Mapping[str, Any]]:
+def _requests(text: str, path: Path) -> Iterator[tuple[str, Mapping[str, Any]]]:
+    """Each export with where it came from (``path`` or ``path:line``) for error messages."""
     stripped = text.strip()
     try:
         whole = json.loads(stripped)
     except json.JSONDecodeError:
         pass
     else:
-        yield _export(whole, str(path))
+        yield str(path), _export(whole, str(path))
         return
     for number, line in enumerate(text.splitlines(), start=1):
         if line.strip():
@@ -75,7 +100,7 @@ def _requests(text: str, path: Path) -> Iterator[Mapping[str, Any]]:
                 request = json.loads(line)
             except json.JSONDecodeError as exc:
                 raise TraceError(f"{path}:{number}: invalid JSON ({exc.msg})") from exc
-            yield _export(request, f"{path}:{number}")
+            yield f"{path}:{number}", _export(request, f"{path}:{number}")
 
 
 def _tokens(attrs: Mapping[str, Any], key: str) -> int:
@@ -128,13 +153,17 @@ def _step(span: Mapping[str, Any]) -> tuple[int, Step] | None:
 def read_otlp(path: Path, text: str) -> list[Step]:
     """Steps from every GenAI span, ordered by trace (first seen) and then start time."""
     found: list[tuple[int, int, Step]] = []
-    for request in _requests(text, path):
-        for resource in request.get("resourceSpans", []):
-            for scope in resource.get("scopeSpans", []):
-                for span in scope.get("spans", []):
-                    parsed = _step(span)
-                    if parsed is not None:
-                        found.append((parsed[0], len(found), parsed[1]))
+    for where, request in _requests(text, path):
+        try:
+            for resource in _items(request.get("resourceSpans"), "resourceSpans"):
+                scopes = _object(resource, "resource span").get("scopeSpans")
+                for scope in _items(scopes, "scopeSpans"):
+                    for span in _items(_object(scope, "scope span").get("spans"), "spans"):
+                        parsed = _step(_object(span, "span"))
+                        if parsed is not None:
+                            found.append((parsed[0], len(found), parsed[1]))
+        except TraceError as exc:
+            raise TraceError(f"{where}: {exc}") from exc
     order: dict[str, int] = {}
     for _start, _, first in sorted(found, key=lambda item: (item[0], item[1])):
         order.setdefault(first.trace_id, len(order))

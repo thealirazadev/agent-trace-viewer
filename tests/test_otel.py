@@ -115,6 +115,24 @@ def test_bad_otlp_input_is_reported(tmp_path: Path) -> None:
         read_steps(not_an_object)
 
 
+@pytest.mark.parametrize(
+    "body",
+    [
+        '{"resourceSpans": "none"}',
+        '{"resourceSpans": [{"scopeSpans": [{"spans": [7]}]}]}',
+        '{"resourceSpans": [{"scopeSpans": [{"spans": [{"attributes": ["oops"]}]}]}]}',
+        '{"resourceSpans": [{"scopeSpans": [{"spans": [{"attributes":'
+        ' [{"key": "gen_ai.usage.input_tokens", "value": {"intValue": "many"}}]}]}]}]}',
+    ],
+)
+def test_malformed_otlp_shapes_are_reported_not_raised(tmp_path: Path, body: str) -> None:
+    path = tmp_path / "odd.json"
+    path.write_text(body)
+
+    with pytest.raises(TraceError, match=r"odd\.json"):
+        read_steps(path)
+
+
 def test_trace_ids_are_shown_as_hex() -> None:
     assert trace_hex("AB" * 16) == "ab" * 16
     assert trace_hex("+tXvLU5caH6VzqT2PbXcWg==") == "fad5ef2d4e5c687e95cea4f63db5dc5a"
