@@ -12,7 +12,8 @@
 - Trace files that start with a UTF-8 byte order mark (Windows PowerShell 5.1 writes one) are
   read, and a file that is not UTF-8 fails with its name instead of a traceback.
 - A malformed OpenTelemetry export (`resourceSpans` that is not a list, an attribute that is not an
-  object, an `intValue` that is not a number) fails with `file: reason` instead of a traceback.
+  object, an `intValue` that is not a number, a `status` that is not an object, an attribute
+  `key` that is not a string) fails with `file: reason` instead of a traceback.
 - `atv diff` exits 1 when the baseline has no steps, and `--max-increase` fails when tokens or
   cost per trace grow from zero, which has no percentage and used to pass.
 - Terminal tables show control characters in trace ids and step names as escapes (`\x1b`, `\n`),
