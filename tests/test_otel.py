@@ -123,6 +123,9 @@ def test_bad_otlp_input_is_reported(tmp_path: Path) -> None:
         '{"resourceSpans": [{"scopeSpans": [{"spans": [{"attributes": ["oops"]}]}]}]}',
         '{"resourceSpans": [{"scopeSpans": [{"spans": [{"attributes":'
         ' [{"key": "gen_ai.usage.input_tokens", "value": {"intValue": "many"}}]}]}]}]}',
+        '{"resourceSpans": [{"scopeSpans": [{"spans": [{"attributes":'
+        ' [{"key": ["gen_ai.tool.name"], "value": {"stringValue": "search"}}]}]}]}]}',
+        export(span("chat m", {"gen_ai.operation.name": "chat"}, 1, 2_000_001, status="ERROR")),
     ],
 )
 def test_malformed_otlp_shapes_are_reported_not_raised(tmp_path: Path, body: str) -> None:

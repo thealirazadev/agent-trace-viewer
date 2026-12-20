@@ -74,6 +74,8 @@ def _attributes(span: Mapping[str, Any]) -> dict[str, Any]:
     for item in _items(span.get("attributes"), "attributes"):
         attribute = _object(item, "attribute")
         if "key" in attribute:
+            if not isinstance(attribute["key"], str):
+                raise TraceError("each attribute 'key' must be a string")
             attributes[attribute["key"]] = _value(_object(attribute.get("value") or {}, "value"))
     return attributes
 
@@ -123,7 +125,7 @@ def _step(span: Mapping[str, Any]) -> tuple[int, Step] | None:
         trace_id = trace_hex(str(span["traceId"]))
     except (KeyError, TypeError, ValueError) as exc:
         raise TraceError(f"span {span.get('name')!r} lacks traceId or timestamps") from exc
-    status = span.get("status") or {}
+    status = _object(span.get("status") or {}, "status")
     error = None
     if status.get("code") in STATUS_ERROR:
         error = status.get("message") or attrs.get("error.type") or "error"
