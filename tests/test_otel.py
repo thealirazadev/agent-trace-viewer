@@ -204,3 +204,10 @@ def test_a_jsonl_step_carrying_an_otlp_payload_is_still_read_as_jsonl(tmp_path: 
     [parsed] = read_steps(trace)
     assert (parsed.name, parsed.result) == ("export_spans", '{"resourceSpans":[]}')
 
+
+def test_deeply_nested_otlp_line_fails_with_the_line(tmp_path: Path) -> None:
+    path = tmp_path / "otel.jsonl"
+    path.write_text(export() + '\n{"resourceSpans": ' + "[" * 100_000 + "\n")
+
+    with pytest.raises(TraceError, match=r"otel\.jsonl:2: JSON nested too deeply"):
+        read_steps(path)

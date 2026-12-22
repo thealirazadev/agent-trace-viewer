@@ -153,3 +153,11 @@ def test_line_separators_inside_json_strings_do_not_split_a_line(tmp_path: Path)
     steps = read_steps(path)
 
     assert [s.result for s in steps] == ["a\u2028b\x85c", "a\u2028b\x85c"]
+
+
+def test_deeply_nested_json_fails_with_the_line_not_a_traceback(tmp_path: Path) -> None:
+    nested = '{"trace_id": "a", "kind": "tool", "name": "t", "latency_ms": 1, "detail": {"x": '
+    path = write(tmp_path, [LINES[0], nested + "[" * 100_000])
+
+    with pytest.raises(TraceError, match=r"t\.jsonl:2: JSON nested too deeply"):
+        read_steps(path)

@@ -135,6 +135,8 @@ def read_steps(path: Path) -> list[Step]:
             steps.append(parse_step(json.loads(line)))
         except json.JSONDecodeError as exc:
             raise TraceError(f"{path}:{number}: invalid JSON ({exc.msg})") from exc
+        except RecursionError as exc:
+            raise TraceError(f"{path}:{number}: JSON nested too deeply to read") from exc
         except TraceError as exc:
             raise TraceError(f"{path}:{number}: {exc}") from exc
     return steps

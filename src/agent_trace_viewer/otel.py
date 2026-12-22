@@ -100,7 +100,7 @@ def _requests(text: str, path: Path) -> Iterator[tuple[str, Mapping[str, Any]]]:
     stripped = text.strip()
     try:
         whole = json.loads(stripped)
-    except json.JSONDecodeError:
+    except (json.JSONDecodeError, RecursionError):
         pass
     else:
         yield str(path), _export(whole, str(path))
@@ -111,6 +111,8 @@ def _requests(text: str, path: Path) -> Iterator[tuple[str, Mapping[str, Any]]]:
                 request = json.loads(line)
             except json.JSONDecodeError as exc:
                 raise TraceError(f"{path}:{number}: invalid JSON ({exc.msg})") from exc
+            except RecursionError as exc:
+                raise TraceError(f"{path}:{number}: JSON nested too deeply to read") from exc
             yield f"{path}:{number}", _export(request, f"{path}:{number}")
 
 
