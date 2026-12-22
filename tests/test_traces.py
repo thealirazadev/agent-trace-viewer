@@ -141,3 +141,15 @@ def test_a_file_that_is_not_utf8_fails_with_its_name(tmp_path: Path) -> None:
 
     with pytest.raises(TraceError, match=r"latin1\.jsonl: not UTF-8 text"):
         read_steps(path)
+
+
+def test_line_separators_inside_json_strings_do_not_split_a_line(tmp_path: Path) -> None:
+    path = tmp_path / "t.jsonl"
+    line = (
+        '{"trace_id": "a", "kind": "tool", "name": "x", "latency_ms": 1, "result": "a\u2028b\x85c"}'
+    )
+    path.write_text(line + "\r\n" + line + "\n", encoding="utf-8")
+
+    steps = read_steps(path)
+
+    assert [s.result for s in steps] == ["a\u2028b\x85c", "a\u2028b\x85c"]

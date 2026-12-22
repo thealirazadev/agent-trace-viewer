@@ -126,7 +126,9 @@ def read_steps(path: Path) -> list[Step]:
     if otel.looks_like_otlp(text):
         return otel.read_otlp(path, text)
     steps = []
-    for number, line in enumerate(text.splitlines(), start=1):
+    # Split on newlines only: str.splitlines also breaks at U+2028 and NEL, which JSON allows
+    # unescaped inside strings, so a tool result containing one would become two bad lines.
+    for number, line in enumerate(text.split("\n"), start=1):
         if not line.strip():
             continue
         try:

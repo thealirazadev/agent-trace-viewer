@@ -18,6 +18,8 @@
   cost per trace grow from zero, which has no percentage and used to pass.
 - Terminal tables show control characters in trace ids and step names as escapes (`\x1b`, `\n`),
   so a made-up tool name cannot send terminal escape sequences or break the columns.
+- JSONL and collector files are split on newlines only, so a tool result holding an unescaped
+  U+2028, U+2029 or NEL (valid inside a JSON string) no longer fails as invalid JSON.
 
 ## 0.3.0 - 2026-11-30
 

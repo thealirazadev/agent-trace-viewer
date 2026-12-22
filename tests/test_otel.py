@@ -179,3 +179,12 @@ def test_tool_results_and_embedding_calls_are_read(tmp_path: Path) -> None:
 
     assert (model.kind, model.name, model.input_tokens) == ("model", "embed-1", 12)
     assert (tool.kind, tool.result) == ("tool", '{"hits": []}')
+
+
+def test_collector_lines_keep_line_separators_inside_strings(tmp_path: Path) -> None:
+    path = tmp_path / "traces.jsonl"
+    tool = span("tool", {"gen_ai.tool.name": "read", "gen_ai.tool.call.result": "a\u2028b"}, 0, 1)
+    line = json.dumps({"resourceSpans": [{"scopeSpans": [{"spans": [tool]}]}]}, ensure_ascii=False)
+    path.write_text(line + "\n" + line + "\n", encoding="utf-8")
+
+    assert [s.result for s in read_steps(path)] == ["a\u2028b", "a\u2028b"]

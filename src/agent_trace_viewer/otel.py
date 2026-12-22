@@ -96,7 +96,7 @@ def _requests(text: str, path: Path) -> Iterator[tuple[str, Mapping[str, Any]]]:
     else:
         yield str(path), _export(whole, str(path))
         return
-    for number, line in enumerate(text.splitlines(), start=1):
+    for number, line in enumerate(text.split("\n"), start=1):  # not splitlines: see read_steps
         if line.strip():
             try:
                 request = json.loads(line)
