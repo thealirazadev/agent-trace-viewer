@@ -36,7 +36,16 @@ def trace_hex(raw: str) -> str:
 
 
 def looks_like_otlp(text: str) -> bool:
-    return '"resourceSpans"' in text[:4096]
+    """True when the first JSON value in the file is an export with a top-level resourceSpans.
+
+    Looking for the key anywhere would misread a JSONL trace whose first step happens to carry
+    an OTLP payload in its ``detail`` or ``result`` (an agent that debugs telemetry, say).
+    """
+    try:
+        first, _ = json.JSONDecoder().raw_decode(text.lstrip())
+    except (json.JSONDecodeError, RecursionError):
+        return False
+    return isinstance(first, dict) and "resourceSpans" in first
 
 
 def _value(raw: Mapping[str, Any]) -> Any:

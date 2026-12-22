@@ -188,3 +188,19 @@ def test_collector_lines_keep_line_separators_inside_strings(tmp_path: Path) -> 
     path.write_text(line + "\n" + line + "\n", encoding="utf-8")
 
     assert [s.result for s in read_steps(path)] == ["a\u2028b", "a\u2028b"]
+
+
+def test_a_jsonl_step_carrying_an_otlp_payload_is_still_read_as_jsonl(tmp_path: Path) -> None:
+    trace = tmp_path / "t.jsonl"
+    step = {
+        "trace_id": "a",
+        "kind": "tool",
+        "name": "export_spans",
+        "latency_ms": 3,
+        "result": {"resourceSpans": []},
+    }
+    trace.write_text(json.dumps(step) + "\n")
+
+    [parsed] = read_steps(trace)
+    assert (parsed.name, parsed.result) == ("export_spans", '{"resourceSpans":[]}')
+
