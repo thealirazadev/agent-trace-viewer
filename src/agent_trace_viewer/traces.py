@@ -2,6 +2,7 @@
 
 import json
 import math
+import re
 import zlib
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
@@ -70,6 +71,23 @@ def _str(raw: Mapping[str, Any], key: str) -> str:
     return value
 
 
+# JSON can spell half of a surrogate pair ("\ud83d" with its partner cut off, as a tool that
+# truncates text by UTF-16 units writes). Python decodes it to a str that cannot be encoded
+# as UTF-8, so bloat and the HTML report would crash on it; it becomes U+FFFD instead.
+_LONE_SURROGATE = re.compile("[\ud800-\udfff]")
+
+
+def clean_text(value: Any) -> Any:
+    """Decoded JSON with every lone surrogate in its strings (keys too) replaced by U+FFFD."""
+    if isinstance(value, str):
+        return _LONE_SURROGATE.sub("\ufffd", value)
+    if isinstance(value, list):
+        return [clean_text(item) for item in value]
+    if isinstance(value, dict):
+        return {clean_text(key): clean_text(item) for key, item in value.items()}
+    return value
+
+
 def result_text(value: Any) -> str | None:
     """A step result as text. Already-text results are left byte for byte as the agent saw them."""
     if value is None or isinstance(value, str):
@@ -132,7 +150,7 @@ def read_steps(path: Path) -> list[Step]:
         if not line.strip():
             continue
         try:
-            steps.append(parse_step(json.loads(line)))
+            steps.append(parse_step(clean_text(json.loads(line))))
         except json.JSONDecodeError as exc:
             raise TraceError(f"{path}:{number}: invalid JSON ({exc.msg})") from exc
         except RecursionError as exc:

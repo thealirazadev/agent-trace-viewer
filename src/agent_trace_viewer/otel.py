@@ -13,7 +13,7 @@ from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
-from agent_trace_viewer.traces import Step, TraceError, result_text
+from agent_trace_viewer.traces import Step, TraceError, clean_text, result_text
 
 # Embedding calls are billed per input token, so they belong in cost and latency too.
 MODEL_OPERATIONS = {"chat", "text_completion", "generate_content", "completion", "embeddings"}
@@ -103,7 +103,7 @@ def _requests(text: str, path: Path) -> Iterator[tuple[str, Mapping[str, Any]]]:
     except (json.JSONDecodeError, RecursionError):
         pass
     else:
-        yield str(path), _export(whole, str(path))
+        yield str(path), _export(clean_text(whole), str(path))
         return
     for number, line in enumerate(text.split("\n"), start=1):  # not splitlines: see read_steps
         if line.strip():
@@ -113,7 +113,7 @@ def _requests(text: str, path: Path) -> Iterator[tuple[str, Mapping[str, Any]]]:
                 raise TraceError(f"{path}:{number}: invalid JSON ({exc.msg})") from exc
             except RecursionError as exc:
                 raise TraceError(f"{path}:{number}: JSON nested too deeply to read") from exc
-            yield f"{path}:{number}", _export(request, f"{path}:{number}")
+            yield f"{path}:{number}", _export(clean_text(request), f"{path}:{number}")
 
 
 def _tokens(attrs: Mapping[str, Any], key: str) -> int:

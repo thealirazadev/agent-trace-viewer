@@ -20,6 +20,12 @@
   so a made-up tool name cannot send terminal escape sequences or break the columns.
 - JSONL and collector files are split on newlines only, so a tool result holding an unescaped
   U+2028, U+2029 or NEL (valid inside a JSON string) no longer fails as invalid JSON.
+- A JSONL trace whose first step carries an OTLP payload is read as JSONL; a file counts as an
+  OpenTelemetry export only when its first JSON value has a top-level `resourceSpans`.
+- A line nested too deeply to decode fails with `file:line: reason` instead of a traceback.
+- `--max-increase` refuses `nan` and infinities, which let every run pass the gate.
+- Half of a surrogate pair (a JSON `\ud83d` escape whose partner was cut off) is read as U+FFFD,
+  so `bloat` and `render` no longer crash on a tool result truncated mid-emoji.
 
 ## 0.3.0 - 2026-11-30
 

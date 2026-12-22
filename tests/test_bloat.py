@@ -4,7 +4,7 @@ import pytest
 
 from agent_trace_viewer.cli import main
 from agent_trace_viewer.render import bloat_table
-from agent_trace_viewer.traces import Step, parse_step, tool_bloat
+from agent_trace_viewer.traces import Step, parse_step, read_steps, tool_bloat
 
 EXAMPLE = Path(__file__).parents[1] / "examples" / "support-agent.jsonl"
 
@@ -117,3 +117,17 @@ def test_the_bloat_command_explains_a_trace_with_no_results(
 
     assert main(["bloat", str(trace)]) == 1
     assert "has a 'result'" in capsys.readouterr().err
+
+
+def test_a_lone_surrogate_in_a_result_is_measured_not_a_crash(tmp_path: Path) -> None:
+    # A JSON \ud83d escape is half of a surrogate pair, which cannot be encoded as UTF-8.
+    trace = tmp_path / "t.jsonl"
+    trace.write_text(
+        '{"trace_id": "a", "kind": "tool", "name": "cut\\ud83d", "latency_ms": 1,'
+        ' "result": "truncated \\ud83d"}\n'
+    )
+
+    [step] = read_steps(trace)
+    assert (step.name, step.result) == ("cut\ufffd", "truncated \ufffd")
+    assert main(["bloat", str(trace)]) == 0
+    assert main(["render", str(trace), "-o", str(tmp_path / "r.html")]) == 0
