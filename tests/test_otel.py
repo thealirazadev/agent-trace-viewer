@@ -211,3 +211,13 @@ def test_deeply_nested_otlp_line_fails_with_the_line(tmp_path: Path) -> None:
 
     with pytest.raises(TraceError, match=r"otel\.jsonl:2: JSON nested too deeply"):
         read_steps(path)
+
+
+def test_a_boolean_token_attribute_counts_as_no_tokens(tmp_path: Path) -> None:
+    chat = span("chat m", {"gen_ai.operation.name": "chat"}, 1, 2_000_001)
+    chat["attributes"].append({"key": "gen_ai.usage.input_tokens", "value": {"boolValue": True}})
+    path = tmp_path / "otel.json"
+    path.write_text(export(chat))
+
+    [step] = read_steps(path)
+    assert step.input_tokens == 0

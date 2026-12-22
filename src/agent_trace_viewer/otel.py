@@ -117,8 +117,9 @@ def _requests(text: str, path: Path) -> Iterator[tuple[str, Mapping[str, Any]]]:
 
 
 def _tokens(attrs: Mapping[str, Any], key: str) -> int:
+    """A usage count, or 0. A boolValue is no count, though Python's True is the int 1."""
     value = attrs.get(key, 0)
-    return value if isinstance(value, int) and value >= 0 else 0
+    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else 0
 
 
 def _step(span: Mapping[str, Any]) -> tuple[int, Step] | None:

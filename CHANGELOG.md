@@ -26,6 +26,8 @@
 - `--max-increase` refuses `nan` and infinities, which let every run pass the gate.
 - Half of a surrogate pair (a JSON `\ud83d` escape whose partner was cut off) is read as U+FFFD,
   so `bloat` and `render` no longer crash on a tool result truncated mid-emoji.
+- Characters the console cannot encode (CJK or emoji in a Windows CI log) print as escapes
+  instead of crashing the table, and a boolean OTel token count is read as no tokens, not 1.
 
 ## 0.3.0 - 2026-11-30
 
