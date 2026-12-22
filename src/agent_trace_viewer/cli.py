@@ -4,6 +4,7 @@
 report."""
 
 import argparse
+import io
 import math
 import sys
 from collections.abc import Mapping, Sequence
@@ -42,7 +43,19 @@ def _limit(text: str) -> float:
     return value
 
 
+def _escape_unencodable_output() -> None:
+    """Print what the terminal cannot encode as escapes instead of crashing.
+
+    On Windows, output piped to a file or a CI log is encoded with the ANSI code page, so a
+    trace id or tool name outside it (CJK, emoji) raised UnicodeEncodeError mid-table.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, io.TextIOWrapper):
+            stream.reconfigure(errors="backslashreplace")
+
+
 def main(argv: Sequence[str] | None = None) -> int:
+    _escape_unencodable_output()
     parser = argparse.ArgumentParser(prog="atv", description=__doc__)
     parser.add_argument(
         "--price",

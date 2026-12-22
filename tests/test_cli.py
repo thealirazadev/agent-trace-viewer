@@ -1,3 +1,5 @@
+import io
+import sys
 from pathlib import Path
 
 import pytest
@@ -71,3 +73,20 @@ def test_control_characters_in_names_are_shown_escaped(
     assert "x\\ny" in out and "\\x1b[2Jwipe\\tit" in out
     assert "café" in out  # printable text is left alone
     assert len(out.splitlines()) == 6
+
+
+def test_output_the_console_cannot_encode_is_escaped(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Windows encodes piped output with the ANSI code page, which has no CJK.
+    trace = tmp_path / "t.jsonl"
+    trace.write_text(
+        '{"trace_id": "\\u691c\\u7d22", "kind": "tool", "name": "t", "latency_ms": 1}\n'
+    )
+    raw = io.BytesIO()
+    stdout = io.TextIOWrapper(raw, encoding="cp1252")
+    monkeypatch.setattr(sys, "stdout", stdout)
+
+    assert main(["summary", str(trace)]) == 0
+    stdout.flush()
+    assert b"\\u691c\\u7d22" in raw.getvalue()
