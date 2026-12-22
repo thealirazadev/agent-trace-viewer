@@ -4,6 +4,7 @@
 report."""
 
 import argparse
+import math
 import sys
 from collections.abc import Mapping, Sequence
 from decimal import Decimal
@@ -33,6 +34,14 @@ from agent_trace_viewer.traces import (
 )
 
 
+def _limit(text: str) -> float:
+    """A finite percentage. NaN compares false against everything, so it would pass any run."""
+    value = float(text)
+    if not math.isfinite(value):
+        raise argparse.ArgumentTypeError(f"'{text}' is not a finite percentage")
+    return value
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="atv", description=__doc__)
     parser.add_argument(
@@ -54,7 +63,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     diff.add_argument("file", type=Path, metavar="after")
     diff.add_argument(
         "--max-increase",
-        type=float,
+        type=_limit,
         metavar="PCT",
         help="exit 1 when tokens or cost per trace grow by more than PCT percent",
     )

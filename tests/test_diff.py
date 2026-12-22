@@ -112,3 +112,13 @@ def test_gate_fails_when_spend_grows_from_zero(
     # Zero to zero is no growth.
     free = ["--price", "local=0,0", "--price", "hosted=0,0"]
     assert main([*free, "diff", str(before), str(after), "--max-increase", "10"]) == 0
+
+
+@pytest.mark.parametrize("limit", ["nan", "inf", "-inf"])
+def test_diff_refuses_a_limit_that_is_not_a_finite_number(tmp_path: Path, limit: str) -> None:
+    before = write(tmp_path / "b.jsonl", model("1", 100, 1000))
+    after = write(tmp_path / "a.jsonl", model("1", 100, 5000))
+
+    with pytest.raises(SystemExit) as exit_info:
+        main(["diff", str(before), str(after), "--max-increase", limit])
+    assert exit_info.value.code == 2
